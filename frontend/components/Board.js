@@ -15,9 +15,27 @@ import { iso, display } from '../lib/dates'
 import { Icon } from './Brand'
 import { Week, Calendar, Navigation, summary } from './Calendar'
 import Rows from './Rows'
-import TaskModal from './TaskModal'
+import dynamic from 'next/dynamic'
+const TaskModal = dynamic(() => import('./TaskModal'), {
+  ssr: false,
+  loading: () => (
+    <div className="notice" role="status">
+      Opening editor…
+    </div>
+  ),
+})
 export default function Board({ kind }) {
-  const { day, revision, refresh, message, done } = useContext(Planner)
+  const {
+    day,
+    refresh,
+    message,
+    done,
+    result,
+    load,
+    versions,
+    pending,
+    mutate,
+  } = useContext(Planner)
   const daily = kind === 'daily',
     monthly = kind === 'monthly',
     reminders = kind === 'reminders'
@@ -35,24 +53,11 @@ export default function Board({ kind }) {
     (monthly
       ? '?month=' + selected.slice(0, 7)
       : '?from=' + iso(first) + '&to=' + iso(last))
-  const [result, setResult] = useState({})
+  const version = versions[kind]
   const [item, edit] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [version, reload] = useState(0)
   const strip = useRef(null)
-  useEffect(() => {
-    let active = true
-    api(path)
-      .then((rows) => {
-        if (active) setResult({ path, rows })
-      })
-      .catch(() => {
-        if (active) setResult({ path, error: true })
-      })
-    return () => {
-      active = false
-    }
-  }, [path, version, revision])
+  useEffect(() => load(path), [load, path, version])
   useEffect(() => {
     const el = strip.current?.querySelector('[aria-pressed=true]')
     if (!el) return
@@ -64,7 +69,13 @@ export default function Board({ kind }) {
     window.addEventListener('resize', center)
     return () => window.removeEventListener('resize', center)
   }, [selected])
-  const rows = result.path === path ? result.rows || [] : []
+  const rows =
+    result.path === path && result.rows
+      ? result.rows.map((r) => {
+          const change = pending[kind + '/' + r.id]
+          return change ? { ...r, ...change, saving: true } : r
+        })
+      : []
   const list = daily
     ? rows.filter((r) => r.task_date === selected)
     : reminders
@@ -84,8 +95,7 @@ export default function Board({ kind }) {
       if (!item.remove)
         pick(data.task_date || data.month_start || data.due_date)
       edit(null)
-      reload((v) => v + 1)
-      if (reminders) refresh()
+      refresh(kind)
       message(
         item.remove
           ? 'Deleted'
@@ -95,24 +105,6 @@ export default function Board({ kind }) {
       )
     } finally {
       setBusy(false)
-    }
-  }
-  async function mutate(row, suffix, method, body) {
-    setBusy(true)
-    if (body)
-      setResult({
-        path,
-        rows: rows.map((r) => (r.id === row.id ? { ...r, ...body } : r)),
-      })
-    try {
-      await api(kind + '/' + row.id + suffix, method, body)
-      if (suffix) message('Copied to ' + display(iso(addDays(date, 1))))
-    } catch (e) {
-      setResult(result)
-      message(e.message)
-    } finally {
-      setBusy(false)
-      reload((x) => x + 1)
     }
   }
   const heading = daily
@@ -197,10 +189,10 @@ export default function Board({ kind }) {
           ) : result.error ? (
             <div className="empty">
               Couldn’t load your planner.
-              <button onClick={() => reload((v) => v + 1)}>Retry</button>
+              <button onClick={() => refresh(kind)}>Retry</button>
             </div>
           ) : list.length ? (
-            <Rows {...{ list, kind, edit, mutate, busy, done }} />
+            <Rows {...{ list, kind, edit, mutate, done }} />
           ) : (
             <div className="empty">
               <div className="illustration">

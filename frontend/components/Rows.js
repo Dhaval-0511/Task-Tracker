@@ -1,13 +1,18 @@
 import { Icon } from './Brand'
-import { StatusSelect } from './TaskModal'
+import { StatusSelect } from './StatusSelect'
 import { display, remaining, daysLeft } from '../lib/dates'
-export default function Rows({ list, kind, edit, mutate, busy, done }) {
+export default function Rows({ list, kind, edit, mutate, done }) {
   return list.map((r) => {
     const finished = r.is_done || r.status_code === 'complete'
     const reminder = kind === 'reminders'
-    const status = (status_code) => mutate(r, '', 'PATCH', { status_code })
+    const busy = !!r.saving
+    const status = (statusCode) => mutate(kind, r, statusCode)
     return (
-      <article className={'task ' + (finished ? 'finished' : '')} key={r.id}>
+      <article
+        aria-busy={busy}
+        className={'task ' + (finished ? 'finished' : '')}
+        key={r.id}
+      >
         {reminder ? (
           <div className="category">
             <Icon name={r.icon} />
@@ -32,6 +37,15 @@ export default function Rows({ list, kind, edit, mutate, busy, done }) {
         )}
         <div className="details">
           <strong>{r.title}</strong>
+          {busy && (
+            <span className="save-indicator" role="status">
+              <span
+                className="spinner-border spinner-border-sm"
+                aria-hidden="true"
+              />{' '}
+              Saving…
+            </span>
+          )}
           {reminder && (
             <small>
               {r.name} · {display(r.due_date)}
@@ -59,6 +73,7 @@ export default function Rows({ list, kind, edit, mutate, busy, done }) {
               <span className="complete">Done</span>
             ) : (
               <button
+                disabled={busy}
                 title="Mark done"
                 aria-label="Mark done"
                 onClick={() => done(r.id)}
@@ -79,13 +94,14 @@ export default function Rows({ list, kind, edit, mutate, busy, done }) {
               title="Set for tomorrow"
               aria-label="Set for tomorrow"
               className="tomorrow"
-              onClick={() => mutate(r, '/tomorrow', 'POST')}
+              onClick={() => mutate(kind, r)}
             >
               <Icon name="arrow-right-circle" />
               <span>Set for tomorrow</span>
             </button>
           )}
           <button
+            disabled={busy}
             title="Edit"
             aria-label={'Edit ' + r.title}
             onClick={() => edit(r)}
@@ -93,6 +109,7 @@ export default function Rows({ list, kind, edit, mutate, busy, done }) {
             <Icon name="pencil" />
           </button>
           <button
+            disabled={busy}
             className="trash"
             title="Delete"
             aria-label={'Delete ' + r.title}

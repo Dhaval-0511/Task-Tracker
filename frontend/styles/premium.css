@@ -1043,3 +1043,11 @@ nav a[aria-current] i {
     top: 76px;
   }
 }
+.save-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  color: var(--soft);
+  font-size: 12px;
+}

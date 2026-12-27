@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { usePlannerRows } from '../../lib/usePlannerRows'
 import { createContext, useState, useEffect, useCallback, useRef } from 'react'
 import Brand, { Icon } from '../../components/Brand'
 import { api } from '../../lib/api'
@@ -10,7 +11,6 @@ export default function Layout({ children }) {
   const path = usePathname()
   const [alerts, setAlerts] = useState([])
   const [day, setDay] = useState('')
-  const [revision, refresh] = useState(0)
   const [toast, notify] = useState('')
   const timer = useRef()
   useEffect(() => {
@@ -57,6 +57,8 @@ export default function Layout({ children }) {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => notify(''), 3500)
   }, [])
+  const planner = usePlannerRows(message)
+  const { done, pending, versions } = planner
   useEffect(() => {
     function sync() {
       setDay(today())
@@ -70,42 +72,33 @@ export default function Layout({ children }) {
     }
   }, [])
   useEffect(() => {
+    if (!day) return
     let active = true
+    let controller
     function load() {
-      api('alerts')
+      controller?.abort()
+      controller = new AbortController()
+      api('alerts', 'GET', undefined, controller.signal)
         .then((a) => {
           if (active) setAlerts(a)
         })
-        .catch(() => message('Alerts unavailable. Check your connection.'))
+        .catch((e) => {
+          if (active && e.name !== 'AbortError')
+            message('Alerts unavailable. Check your connection.')
+        })
     }
     load()
     const interval = setInterval(load, 300000)
     window.addEventListener('focus', load)
     return () => {
       active = false
+      controller?.abort()
       clearInterval(interval)
       window.removeEventListener('focus', load)
     }
-  }, [day, path, revision, message])
-  async function done(id) {
-    try {
-      await api('reminders/' + id + '/done', 'PATCH')
-      refresh((x) => x + 1)
-      message('Reminder completed')
-    } catch (e) {
-      message(e.message)
-    }
-  }
+  }, [day, versions.reminders, message])
   return (
-    <Planner.Provider
-      value={{
-        day,
-        revision,
-        refresh: () => refresh((x) => x + 1),
-        message,
-        done,
-      }}
-    >
+    <Planner.Provider value={{ day, message, ...planner }}>
       <aside aria-live="polite">
         {alerts.map((a) => (
           <div className="alarm" key={a.reminder_id}>
@@ -114,7 +107,12 @@ export default function Layout({ children }) {
               <strong>{a.title}</strong> · {display(a.due_date)} ·{' '}
               {remaining(a.days_left)}
             </span>
-            <button onClick={() => done(a.reminder_id)}>Mark done</button>
+            <button
+              disabled={!!pending['reminders/' + a.reminder_id]}
+              onClick={() => done(a.reminder_id)}
+            >
+              {pending['reminders/' + a.reminder_id] ? 'Saving…' : 'Mark done'}
+            </button>
           </div>
         ))}
       </aside>

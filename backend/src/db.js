@@ -9,6 +9,8 @@ function options(url) {
     ssl: { rejectUnauthorized: true },
     enableChannelBinding: true,
     connectionTimeoutMillis: 12000,
+    idleTimeoutMillis: 60000,
+    keepAlive: true,
     max: 5,
   }
 }

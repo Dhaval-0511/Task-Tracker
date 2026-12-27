@@ -28,8 +28,11 @@ async function execute(kind, action, user, id, data) {
             ? 'monthly_task'
             : 'reminder JOIN reminder_category USING(category_id)'
       const from = data.month ? data.month + '-01' : data.from
+      const columns = [...fields]
+      if (kind === 'daily') columns.push('moved_to_tomorrow')
+      if (kind === 'reminders') columns.push('name', 'icon')
       return run(
-        `SELECT *, ${key} AS id FROM ${source} WHERE user_id=$1 AND ${date} BETWEEN $2 AND $3 ORDER BY ${date},${key}`,
+        `SELECT ${key} AS id, ${columns} FROM ${source} WHERE user_id=$1 AND ${date} BETWEEN $2 AND $3 ORDER BY ${date},${key}`,
         [user, from, data.to || from],
       )
     }
@@ -45,7 +48,7 @@ async function execute(kind, action, user, id, data) {
       )
     case 'status':
       return run(
-        `UPDATE ${table} SET status_code=$3${where} RETURNING ${key} AS id`,
+        `UPDATE ${table} SET status_code=$3${where} RETURNING ${key} AS id, status_code`,
         [user, id, data.status_code],
       )
     case 'delete':
@@ -72,7 +75,7 @@ module.exports = {
   alerts: async (id) =>
     (
       await pool.query(
-        'SELECT * FROM v_active_alerts WHERE user_id=$1 ORDER BY due_date',
+        'SELECT reminder_id, title, due_date, days_left FROM v_active_alerts WHERE user_id=$1 ORDER BY due_date',
         [id],
       )
     ).rows,
